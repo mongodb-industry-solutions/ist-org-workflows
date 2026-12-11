@@ -1,19 +1,37 @@
 name: enforce-main-source-branch
 
-# Required workflow (org ruleset "workflows" rule).
-# Fails any PR targeting `main` whose head branch is not `staging`,
-# enforcing the gitflow rule that main only accepts promotions from staging.
+# Required workflow (org ruleset "workflows" rule on "Main branch protection").
+# Fails a PR targeting `main` whose head branch is not `staging`, enforcing the
+# gitflow rule that main only accepts promotions from staging.
+#
+# Ruleset workflows ignore `branches`/`types` filters: the ruleset decides which
+# PRs run this, and it only runs on PR open, push and reopen. A PR opened against
+# `main` and then retargeted to `staging` keeps its old failed result; that
+# result is stale and does not block the PR.
 on:
   pull_request:
     branches: [main]
+
+# The job only compares branch names; it needs no token permissions.
+permissions: {}
 
 jobs:
   source-branch:
     runs-on: ubuntu-latest
     steps:
       - name: PRs to main must originate from staging
+        # Branch names are passed through env, never interpolated into the
+        # script, so a crafted branch name cannot inject shell commands.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ "${{ github.head_ref }}" != "staging" ]; then
-            echo "::error::PRs to main must come from the 'staging' branch (got '${{ github.head_ref }}')."
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Base branch is '$BASE_REF', not 'main'; nothing to enforce."
+            exit 0
+          fi
+          if [ "$HEAD_REF" != "staging" ]; then
+            echo "::error::PRs to main must come from the 'staging' branch (got '$HEAD_REF'). If you have since changed the base branch to 'staging', this result is stale and does not block the PR."
             exit 1
           fi
+          echo "OK: staging -> main."
