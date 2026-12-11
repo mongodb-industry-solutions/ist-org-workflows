@@ -47,20 +47,39 @@ unless its head branch is exactly `staging`:
 on:
   pull_request:
     branches: [main]
+permissions: {}
 jobs:
   source-branch:
     runs-on: ubuntu-latest
     steps:
       - name: PRs to main must originate from staging
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ "${{ github.head_ref }}" != "staging" ]; then
-            echo "::error::PRs to main must come from the 'staging' branch (got '${{ github.head_ref }}')."
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Base branch is '$BASE_REF', not 'main'; nothing to enforce."
+            exit 0
+          fi
+          if [ "$HEAD_REF" != "staging" ]; then
+            echo "::error::PRs to main must come from the 'staging' branch (got '$HEAD_REF'). ..."
             exit 1
           fi
+          echo "OK: staging -> main."
 ```
 
 That's the whole thing. It exists so the gitflow is enforced by GitHub rather
-than by convention.
+than by convention. Branch names are passed through `env` rather than
+interpolated into the script, so a crafted branch name cannot inject shell
+commands, and the job runs with no token permissions.
+
+### A red `source-branch` on a PR that targets `staging`
+
+The check only runs for PRs whose base is `main`, and only on PR open, push and
+reopen. If a PR is opened against `main` (GitHub's default) and then retargeted
+to `staging`, the failed result from the first run stays on the commit because
+nothing runs again to replace it. That result is **stale and harmless**: nothing
+on `staging` requires it, and it disappears on the next push to the branch.
 
 ## What to do when the `source-branch` check fails
 
